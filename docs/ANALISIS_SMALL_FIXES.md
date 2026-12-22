@@ -73,7 +73,7 @@
 |---|---|
 | F1 | Script `start` hardcodea `kill-port 3000`. Permitir override con `PORT` env var. |
 | F2 | Faltan scripts: `lint`, `format`, `typecheck`, `test:coverage`, `prepare` (husky). |
-| F3 | Falta `"engines": { "node": ">=18" }`. |
+| F3 | ✅ Resuelto (2026-12-22): `"engines": { "node": "24.x" }` en `package.json`, manda sobre la version del panel de Vercel. |
 | F4 | Falta `"homepage"` (rompe deploys en subpath como Firebase Hosting con multi-site). |
 | F5 | `react-router` y `react-router-dom` ambos como dependency — solo se usa `react-router-dom`. |
 | F6 | `react-swipeable` declarado pero nunca importado. |
