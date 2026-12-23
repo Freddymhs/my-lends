@@ -1,5 +1,5 @@
-import React from "react";
-import { Modal, Form, Input, DatePicker, InputNumber, Select } from "antd";
+import React, { useRef, useState } from "react";
+import { Modal, Form, Input, InputNumber, Select } from "antd";
 import dayjs from "../../utils/dayjs";
 import { auth } from "../../firebase-config";
 import { isMobile } from "react-device-detect";
@@ -17,9 +17,12 @@ const AddLoanModal = ({
   company,
 }) => {
   const [form] = Form.useForm();
+  const [saving, setSaving] = useState(false);
+  // El botón se bloquea un render después del toque: sin este candado, un doble
+  // toque en un teléfono lento crea el préstamo dos veces.
+  const isSubmitting = useRef(false);
 
   const initialValues = {
-    date: dayjs(),
     from: auth.currentUser?.uid,
     fromCompany: actualCompanyIs,
     name: "",
@@ -36,14 +39,20 @@ const AddLoanModal = ({
   );
 
   const handleOk = async () => {
+    if (isSubmitting.current) return;
+    isSubmitting.current = true;
+    setSaving(true);
     try {
       const values = await form.validateFields();
-      onCreate(values);
+      await onCreate({ ...values, date: dayjs() });
       setOpen(false);
       form.resetFields();
     } catch {
-      // antd Form.validateFields rejects when there are validation errors;
-      // antd already shows the errors inline, no extra logging needed.
+      // Validación: antd ya muestra el error en el campo. Escritura: helpers.js
+      // ya avisó. En ambos casos el formulario queda abierto para reintentar.
+    } finally {
+      isSubmitting.current = false;
+      setSaving(false);
     }
   };
 
@@ -76,6 +85,11 @@ const AddLoanModal = ({
         cancelText="Cancelar"
         onCancel={handleCancel}
         onOk={handleOk}
+        confirmLoading={saving}
+        cancelButtonProps={{ disabled: saving }}
+        closable={!saving}
+        maskClosable={!saving}
+        keyboard={!saving}
       >
         <Form form={form} layout="vertical" initialValues={initialValues}>
           <Form.Item name="fromCompany" label="FROM COMPANY" hidden>
@@ -84,25 +98,6 @@ const AddLoanModal = ({
           <Form.Item name="toCompany" label="TO COMPANY" hidden>
             <Input />
           </Form.Item>
-          <Form.Item
-            name="date"
-            label="Fecha"
-            hidden
-            showTime
-            format="DD-MM-YYYY HH:mm:ss"
-            placeholder="Selecciona fecha y hora"
-            rules={[
-              { required: true, message: "Por favor ingresa la fecha y hora" },
-            ]}
-          >
-            <DatePicker
-              format="DD-MM-YYYY HH:mm:ss"
-              showTime={{
-                defaultValue: dayjs(),
-              }}
-            />
-          </Form.Item>
-
           <Form.Item
             name="from"
             label="From (tu ID)"

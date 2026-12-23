@@ -1,17 +1,106 @@
-import { onValue, push, ref, set, query, update } from "firebase/database";
+import {
+  goOffline,
+  goOnline,
+  onValue,
+  push,
+  ref,
+  runTransaction,
+  set,
+  query,
+  update,
+} from "firebase/database";
 import dayjs from "./utils/dayjs";
 import { database } from "./firebase-config";
 import { message } from "antd";
+import { TOAST_STYLE } from "./utils/toastStyle";
 
 const LEADS_REF = "/lends";
 const USERS_REF = "/users";
+const CONNECTION_REF = ".info/connected";
+const MAX_COMMENT_LENGTH = 100;
+
+const OFFLINE_MESSAGE =
+  "Sin conexión a internet: el cambio NO se guardó. Inténtalo cuando vuelva.";
+const WRITE_ERROR_MESSAGE = "No se pudo guardar el cambio. Inténtalo de nuevo.";
+const SLOW_WRITE_MESSAGE =
+  "La conexión no responde y el cambio aún no se guarda. No cierres la app.";
+const SLOW_WRITE_KEY = "slow-write";
+const SLOW_WRITE_MS = 8000;
+const RECONNECT_WAIT_MS = 5000;
+
+class OfflineError extends Error {}
 
 const convertToArray = (obj) =>
   obj ? Object.entries(obj).map(([id, value]) => ({ id, ...value })) : [];
 
 const handleDatabaseError = (operation) => (error) => {
   console.error(`Error en operación ${operation}:`, error);
+  message.error({
+    content:
+      error instanceof OfflineError ? OFFLINE_MESSAGE : WRITE_ERROR_MESSAGE,
+    duration: 6,
+    style: TOAST_STYLE,
+  });
   throw error;
+};
+
+export const subscribeToConnection = (callback) =>
+  onValue(ref(database, CONNECTION_REF), (snapshot) =>
+    callback(snapshot.val() === true)
+  );
+
+const isConnected = () =>
+  new Promise((resolve) => {
+    onValue(
+      ref(database, CONNECTION_REF),
+      (snapshot) => resolve(snapshot.val() === true),
+      { onlyOnce: true }
+    );
+  });
+
+const connectsWithin = (timeoutMs) =>
+  new Promise((resolve) => {
+    const unsubscribe = subscribeToConnection(
+      (connected) => connected && resolve(true)
+    );
+    setTimeout(() => {
+      unsubscribe();
+      resolve(false);
+    }, timeoutMs);
+  });
+
+// Sin conexión, el SDK encola la escritura en memoria y su promesa queda
+// pendiente: si se cierra la app, el cambio se pierde sin aviso.
+const assertConnected = async () => {
+  if (await isConnected()) return;
+  if (!navigator.onLine) throw new OfflineError(OFFLINE_MESSAGE);
+
+  // Tras un corte, el SDK espera hasta 5 minutos entre intentos aunque internet
+  // ya haya vuelto. Apagar y prender lo obliga a reconectar ahora.
+  goOffline(database);
+  goOnline(database);
+  if (!(await connectsWithin(RECONNECT_WAIT_MS))) {
+    throw new OfflineError(OFFLINE_MESSAGE);
+  }
+};
+
+const warnWhileSlow = async (write) => {
+  const timeoutId = setTimeout(
+    () =>
+      message.loading({
+        key: SLOW_WRITE_KEY,
+        content: SLOW_WRITE_MESSAGE,
+        duration: 0,
+        style: TOAST_STYLE,
+      }),
+    SLOW_WRITE_MS
+  );
+  try {
+    await write;
+  } finally {
+    clearTimeout(timeoutId);
+    message.destroy(SLOW_WRITE_KEY);
+  }
 };
 
 export const addNewItemToDatabase = async (newItem) => {
@@ -22,7 +111,8 @@ export const addNewItemToDatabase = async (newItem) => {
   };
 
   try {
-    await push(leadsRef, itemToAdd);
+    await assertConnected();
+    await warnWhileSlow(push(leadsRef, itemToAdd));
     message.success({
       content: "El elemento ha sido añadido exitosamente.",
       duration: 4,
@@ -159,39 +249,30 @@ export const changeStateOfItemInDatabase = async (
   { uid: responsibleUid, displayName, comment },
   typeChange
 ) => {
-  const { id, returned, ...itemUpdated } = item;
-  const leadRef = ref(database, `${LEADS_REF}/${id}`);
-  const newParrafo = `(${dayjs().format("HH:mm")})${displayName}: ${
-    comment.trim() || "✉️"
-  }`;
+  const leadRef = ref(database, `${LEADS_REF}/${item.id}`);
+  const commentText = comment.trim().slice(0, MAX_COMMENT_LENGTH) || "✉️";
+  const historyLine = `(${dayjs().format("HH:mm")})${displayName}: ${commentText}`;
 
-  const validateNewParrafo = (comment) => {
-    if (comment.length > 100) return comment.substring(0, 100);
-
-    return comment;
+  const changesByType = {
+    returned: { returned: !item.returned, returnedBy: responsibleUid || null },
+    deleted: { deleted: true, deletedBy: responsibleUid || null },
   };
 
-  const updatedComment = `${
-    item.comment ? item.comment : ""
-  } \n ${validateNewParrafo(newParrafo)}`;
-
   try {
-    switch (typeChange) {
-      case "returned":
-        itemUpdated.returned = !returned;
-        itemUpdated.returnedBy = responsibleUid || null;
-        itemUpdated.comment = updatedComment;
-        break;
-      case "deleted":
-        itemUpdated.deleted = true;
-        itemUpdated.deletedBy = responsibleUid || null;
-        itemUpdated.comment = updatedComment;
-        break;
-      default:
-        break;
-    }
-
-    await set(leadRef, { ...itemUpdated });
+    await assertConnected();
+    // Transacción y no set(): `item` es la copia de cuando se abrió el diálogo
+    // y escribirla entera borra lo que otra persona cambió mientras tanto.
+    await warnWhileSlow(
+      runTransaction(
+        leadRef,
+        (current) =>
+          current && {
+            ...current,
+            ...changesByType[typeChange],
+            comment: `${current.comment ?? ""} \n ${historyLine}`,
+          }
+      )
+    );
 
     message.success({
       content: "Estado del item ha sido cambiado exitosamente.",

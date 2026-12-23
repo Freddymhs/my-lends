@@ -6,9 +6,10 @@ import { ref, get, set } from "firebase/database";
 import { useNavigate } from "react-router-dom";
 import { UserContext } from "../UserContext";
 import "../styles/login.css";
-import { Button, Card, message } from "antd";
-import Title from "antd/es/typography/Title";
+import { Button, Card, message, Typography } from "antd";
 import { GoogleOutlined } from "@ant-design/icons";
+
+const { Title } = Typography;
 
 const Login = () => {
   const navigate = useNavigate();
