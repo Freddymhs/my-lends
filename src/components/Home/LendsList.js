@@ -160,7 +160,7 @@ const LendsList = ({
                               justifyContent: "center",
                             }}
                           >
-                            <span>[{item.quantity.toString().trim()}]</span>
+                            <span>[{String(item.quantity ?? "?").trim()}]</span>
                           </span>
                           <span
                             style={{

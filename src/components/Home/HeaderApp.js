@@ -1,11 +1,12 @@
-import { Button, Col, Row, Divider } from "antd";
+import { Button, Col, Row, Divider, Layout } from "antd";
 import { ColumnWidthOutlined } from "@ant-design/icons";
-import { Header } from "antd/es/layout/layout";
 import { changeNumberOfColumnsInDatabase } from "../../helpers";
 import LogoutDropdown from "../Home/LogOutDropdown";
 import { UserContext } from "../../UserContext";
 import { useContext } from "react";
 import { isMobile } from "react-device-detect";
+
+const { Header } = Layout;
 
 const HeaderApp = () => {
   const { user } = useContext(UserContext);

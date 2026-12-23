@@ -23,9 +23,11 @@ import { findToUserName, findFromUserName } from "../helpers/index";
 import LendsList from "../components/Home/LendsList";
 import HeaderApp from "../components/Home/HeaderApp";
 import NoCompanyAlert from "../components/Home/NoCompanyAlert";
+import OfflineAlert from "../components/Home/OfflineAlert";
 import { useNavigate } from "react-router-dom";
 import useUsers from "../hooks/useUsers";
 import useLends from "../hooks/useLends";
+import useOffline from "../hooks/useOffline";
 
 const EXPULSION_DELAY_MS = 4000;
 
@@ -46,6 +48,7 @@ const Home = () => {
   const navigate = useNavigate();
   const commentRef = useRef("");
 
+  const isOffline = useOffline();
   const { users } = useUsers(uid);
   const { returnData, belongsData, loading } = useLends(
     uid,
@@ -83,7 +86,7 @@ const Home = () => {
       okType: "danger",
       centered: true,
       onOk() {
-        changeStateOfItemInDatabase(
+        return changeStateOfItemInDatabase(
           item,
           { uid, displayName, comment: "deleted" },
           "deleted"
@@ -141,7 +144,7 @@ const Home = () => {
       okType: "primary",
       centered: true,
       onOk() {
-        changeStateOfItemInDatabase(
+        return changeStateOfItemInDatabase(
           item,
           { uid, displayName, comment: commentRef.current },
           "returned"
@@ -185,11 +188,16 @@ const Home = () => {
   );
 
   if (loading) {
-    return <IsLoadingScreen loading={loading} />;
+    return isOffline ? (
+      <OfflineAlert hasLoans={false} />
+    ) : (
+      <IsLoadingScreen loading={loading} />
+    );
   }
 
   return (
     <>
+      {isOffline && <OfflineAlert hasLoans />}
       <HeaderApp />
       <div
         style={{

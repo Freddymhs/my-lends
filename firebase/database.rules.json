@@ -1,0 +1,62 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "users": {
+      ".read": "auth != null && root.child('users').child(auth.uid).child('company').isString() && root.child('users').child(auth.uid).child('company').val() != '' && root.child('users').child(auth.uid).child('company').val() != 'null'",
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid && newData.exists()",
+        "uid": {
+          ".validate": "newData.val() == $uid"
+        },
+        "email": {
+          ".validate": "newData.val() == auth.token.email || newData.val() == data.val()"
+        },
+        "displayName": {
+          ".validate": "newData.isString() && newData.val().length <= 120"
+        },
+        "company": {
+          ".validate": "newData.val() == data.val() || (!data.exists() && newData.val() == 'null')"
+        },
+        "numberOfColumns": {
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 4"
+        }
+      }
+    },
+    "lends": {
+      ".read": "auth != null && root.child('users').child(auth.uid).child('company').isString() && root.child('users').child(auth.uid).child('company').val() != '' && root.child('users').child(auth.uid).child('company').val() != 'null'",
+      "$lendId": {
+        ".write": "auth != null && root.child('users').child(auth.uid).child('company').isString() && root.child('users').child(auth.uid).child('company').val() != '' && root.child('users').child(auth.uid).child('company').val() != 'null' && newData.exists() && ((!data.exists() && newData.child('from').val() == auth.uid && newData.child('fromCompany').val() == root.child('users').child(auth.uid).child('company').val()) || (data.exists() && (data.child('fromCompany').val() == root.child('users').child(auth.uid).child('company').val() || data.child('toCompany').val() == root.child('users').child(auth.uid).child('company').val())))",
+        ".validate": "data.exists() ? (newData.child('name').val() == data.child('name').val() && newData.child('quantity').val() == data.child('quantity').val() && newData.child('date').val() == data.child('date').val() && newData.child('from').val() == data.child('from').val() && newData.child('to').val() == data.child('to').val() && newData.child('fromCompany').val() == data.child('fromCompany').val() && newData.child('toCompany').val() == data.child('toCompany').val()) : newData.hasChildren(['name', 'quantity', 'date', 'from', 'to', 'fromCompany', 'toCompany'])",
+        "name": {
+          ".validate": "data.exists() || (newData.isString() && newData.val().length > 0 && newData.val().length <= 200)"
+        },
+        "quantity": {
+          ".validate": "data.exists() || (newData.isNumber() && newData.val() >= 1)"
+        },
+        "to": {
+          ".validate": "data.exists() || root.child('users').child(newData.val()).exists()"
+        },
+        "toCompany": {
+          ".validate": "data.exists() || newData.val() == root.child('users').child(newData.parent().child('to').val()).child('company').val()"
+        },
+        "returned": {
+          ".validate": "newData.isBoolean()"
+        },
+        "returnedBy": {
+          ".validate": "newData.val() == data.val() || newData.val() == auth.uid"
+        },
+        "deleted": {
+          ".validate": "newData.isBoolean()"
+        },
+        "deletedBy": {
+          ".validate": "newData.val() == data.val() || newData.val() == auth.uid"
+        },
+        "comment": {
+          ".validate": "newData.isString()"
+        }
+      }
+    }
+  }
+}

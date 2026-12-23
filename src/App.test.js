@@ -1,9 +1,21 @@
-import React from 'react';
-import { render, screen } from '@testing-library/react';
-import App from './App';
+import { render, screen } from "@testing-library/react";
+import App from "./App";
 
-test('renders learn react link', () => {
+jest.mock("./firebase-config", () => ({ auth: {}, database: {} }));
+jest.mock("firebase/auth", () => ({
+  GoogleAuthProvider: class {},
+  signInWithPopup: () => Promise.resolve(),
+  signOut: () => Promise.resolve(),
+  onAuthStateChanged: () => () => {},
+}));
+jest.mock("firebase/database", () => ({}));
+
+test("sin sesión, /lends redirige al login", () => {
+  window.history.pushState({}, "", "/lends");
   render(<App />);
-  const linkElement = screen.getByText(/learn react/i);
-  expect(linkElement).toBeInTheDocument();
+
+  expect(
+    screen.getByRole("button", { name: /iniciar sesión en google/i })
+  ).toBeInTheDocument();
+  expect(window.location.pathname).toBe("/");
 });
